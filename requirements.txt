@@ -1,0 +1,11 @@
+# Python 3.9 (tested with 3.9.25)
+# Install: pip install -r requirements.txt
+mediapipe==0.10.21
+opencv-contrib-python==4.11.0.86
+pytubefix==11.2.1
+tqdm==4.70.1
+numpy==1.26.4
+pandas==2.3.3
+scipy==1.13.1
+torch==2.8.0
+viser==1.1.1
