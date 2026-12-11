@@ -1,0 +1,136 @@
+{
+ "experiment": "exp10_data_quality",
+ "setting": {
+  "model": "ActionMLP 2970-128-64-5",
+  "batch": 16,
+  "epochs": 30,
+  "lr": 0.001,
+  "seed": 42,
+  "preprocess": "Exp09 setup; no_01 33.4-35.8s, no_05 21.8-24.6s; idle_06 (P01) idle_07 (P05) idle_08 (P15) added (hands visible); val videos fixed by name",
+  "seq": 30,
+  "stride": 15,
+  "val_split": "video-level, 1 video per class"
+ },
+ "data": {
+  "train_windows": {
+   "hello": 126,
+   "idle": 84,
+   "no": 48,
+   "okay": 78,
+   "thanks": 58
+  },
+  "val_windows": {
+   "hello": 18,
+   "idle": 6,
+   "no": 15,
+   "okay": 6,
+   "thanks": 15
+  }
+ },
+ "best_epoch": 16,
+ "best_val_acc": 0.967,
+ "min_val_loss": {
+  "epoch": 16,
+  "loss": 0.1354
+ },
+ "final_epoch": {
+  "train_acc": 0.97,
+  "val_acc": 0.933
+ },
+ "eval": {
+  "train": {
+   "acc": 0.949238578680203,
+   "cm": [
+    [
+     120,
+     4,
+     0,
+     2,
+     0
+    ],
+    [
+     9,
+     72,
+     2,
+     0,
+     1
+    ],
+    [
+     0,
+     1,
+     47,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     78,
+     0
+    ],
+    [
+     1,
+     0,
+     0,
+     0,
+     57
+    ]
+   ],
+   "recall": {
+    "hello": 0.9523809523809523,
+    "idle": 0.8571428571428571,
+    "no": 0.9791666666666666,
+    "okay": 1.0,
+    "thanks": 0.9827586206896551
+   }
+  },
+  "val": {
+   "acc": 0.9666666666666667,
+   "cm": [
+    [
+     17,
+     1,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     6,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     15,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     6,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     1,
+     14
+    ]
+   ],
+   "recall": {
+    "hello": 0.9444444444444444,
+    "idle": 1.0,
+    "no": 1.0,
+    "okay": 1.0,
+    "thanks": 0.9333333333333333
+   }
+  }
+ }
+}

@@ -1,0 +1,136 @@
+{
+ "experiment": "exp03_class_weight",
+ "setting": {
+  "model": "ActionMLP 2970-128-64-5",
+  "batch": 16,
+  "epochs": 30,
+  "lr": 0.001,
+  "seed": 42,
+  "preprocess": "30fps + SG(5,2), NORMALIZE=True, upper body 0-22, class-weighted CE (train only)",
+  "seq": 30,
+  "stride": 15,
+  "val_split": "video-level, 1 video per class"
+ },
+ "data": {
+  "train_windows": {
+   "hello": 63,
+   "idle": 26,
+   "no": 40,
+   "okay": 36,
+   "thanks": 29
+  },
+  "val_windows": {
+   "hello": 18,
+   "idle": 6,
+   "no": 15,
+   "okay": 6,
+   "thanks": 15
+  }
+ },
+ "best_epoch": 17,
+ "best_val_acc": 0.65,
+ "min_val_loss": {
+  "epoch": 17,
+  "loss": 1.0557
+ },
+ "final_epoch": {
+  "train_acc": 0.856,
+  "val_acc": 0.5
+ },
+ "eval": {
+  "train": {
+   "acc": 0.7938144329896907,
+   "cm": [
+    [
+     41,
+     4,
+     3,
+     0,
+     15
+    ],
+    [
+     9,
+     17,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     39,
+     0,
+     0
+    ],
+    [
+     1,
+     2,
+     3,
+     29,
+     1
+    ],
+    [
+     0,
+     1,
+     0,
+     0,
+     28
+    ]
+   ],
+   "recall": {
+    "hello": 0.6507936507936508,
+    "idle": 0.6538461538461539,
+    "no": 0.975,
+    "okay": 0.8055555555555556,
+    "thanks": 0.9655172413793104
+   }
+  },
+  "val": {
+   "acc": 0.65,
+   "cm": [
+    [
+     5,
+     1,
+     0,
+     2,
+     10
+    ],
+    [
+     0,
+     6,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     15,
+     0,
+     0
+    ],
+    [
+     0,
+     1,
+     5,
+     0,
+     0
+    ],
+    [
+     2,
+     0,
+     0,
+     0,
+     13
+    ]
+   ],
+   "recall": {
+    "hello": 0.2777777777777778,
+    "idle": 1.0,
+    "no": 1.0,
+    "okay": 0.0,
+    "thanks": 0.8666666666666667
+   }
+  }
+ }
+}

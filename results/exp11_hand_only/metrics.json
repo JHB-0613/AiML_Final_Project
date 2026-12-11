@@ -1,0 +1,136 @@
+{
+ "experiment": "exp11_hand_only",
+ "setting": {
+  "model": "ActionMLP 2970-128-64-5",
+  "batch": 16,
+  "epochs": 30,
+  "lr": 0.001,
+  "seed": 42,
+  "preprocess": "Exp10 data; input = hand features only (22): finger extension 5, hand direction 3, palm normal 3 per hand; pose xy removed",
+  "seq": 30,
+  "stride": 15,
+  "val_split": "video-level, 1 video per class"
+ },
+ "data": {
+  "train_windows": {
+   "hello": 126,
+   "idle": 84,
+   "no": 48,
+   "okay": 78,
+   "thanks": 58
+  },
+  "val_windows": {
+   "hello": 18,
+   "idle": 6,
+   "no": 15,
+   "okay": 6,
+   "thanks": 15
+  }
+ },
+ "best_epoch": 4,
+ "best_val_acc": 0.933,
+ "min_val_loss": {
+  "epoch": 6,
+  "loss": 0.2854
+ },
+ "final_epoch": {
+  "train_acc": 0.982,
+  "val_acc": 0.817
+ },
+ "eval": {
+  "train": {
+   "acc": 0.8730964467005076,
+   "cm": [
+    [
+     91,
+     9,
+     0,
+     0,
+     26
+    ],
+    [
+     1,
+     79,
+     0,
+     0,
+     4
+    ],
+    [
+     0,
+     2,
+     44,
+     2,
+     0
+    ],
+    [
+     0,
+     4,
+     0,
+     74,
+     0
+    ],
+    [
+     0,
+     2,
+     0,
+     0,
+     56
+    ]
+   ],
+   "recall": {
+    "hello": 0.7222222222222222,
+    "idle": 0.9404761904761905,
+    "no": 0.9166666666666666,
+    "okay": 0.9487179487179487,
+    "thanks": 0.9655172413793104
+   }
+  },
+  "val": {
+   "acc": 0.9333333333333333,
+   "cm": [
+    [
+     15,
+     0,
+     0,
+     0,
+     3
+    ],
+    [
+     0,
+     6,
+     0,
+     0,
+     0
+    ],
+    [
+     0,
+     0,
+     14,
+     1,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     6,
+     0
+    ],
+    [
+     0,
+     0,
+     0,
+     0,
+     15
+    ]
+   ],
+   "recall": {
+    "hello": 0.8333333333333334,
+    "idle": 1.0,
+    "no": 0.9333333333333333,
+    "okay": 1.0,
+    "thanks": 1.0
+   }
+  }
+ }
+}

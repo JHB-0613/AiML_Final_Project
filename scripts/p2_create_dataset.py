@@ -5,18 +5,18 @@ import pandas as pd
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
-INPUT_DIR = ROOT / "data" / "raw_keypoints"
+INPUT_DIR = ROOT / "data" / "processed"
 OUTPUT_DIR = ROOT / "data" / "dataset"
 
 SEQ_LENGTH = 30
 STRIDE = 15
-VAL_RATIO = 0.2
-SEED = 42
+
+VAL_VIDEOS = {"hello_05", "idle_04", "no_03", "okay_03", "thanks_01"}
 
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 def load_raw_keypoints(path):
-    if path.suffix == ".npy":                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      
+    if path.suffix == ".npy":
         # Processed keypoints: (T, 33, 3)
         motion = np.load(path)
 
@@ -43,10 +43,51 @@ def load_raw_keypoints(path):
 
         return np.array(pts_seq)
 
-def create_sequences(motion):
+UPPER_BODY = list(range(23))    # 0~22번 관절만 사용 (엉덩이, 무릎, 발목 제외)
+
+HAND_DIR = ROOT / "data" / "processed_hands"
+USE_HANDS = True
+
+TIPS = [4, 8, 12, 16, 20]     # 엄지·검지·중지·약지·새끼 손끝 번호
+
+
+def unit(v):
+    """길이 1인 방향 화살표로 바꾼다 (길이 0이면 0 그대로)"""
+    n = np.linalg.norm(v, axis=-1, keepdims=True)
+    return v / np.maximum(n, 1e-6)
+
+
+def hand_features(hands):
+    """hands (T,2,21,3) → (T,22): 손마다 손가락 펴짐 5 + 손 방향 3 + 손바닥 방향 3"""
+    size = np.linalg.norm(hands[:, :, 9], axis=-1, keepdims=True)                     # 손목→중지 뿌리 = 손 크기
+    fingers = np.linalg.norm(hands[:, :, TIPS], axis=-1) / np.maximum(size, 1e-6)    # (T,2,5)
+    up = unit(hands[:, :, 9])                                                         # (T,2,3)
+    normal = unit(np.cross(hands[:, :, 5], hands[:, :, 17]))                          # (T,2,3)
+    return np.concatenate([fingers, up, normal], axis=-1).reshape(len(hands), -1)    # (T,22)
+
+AUGMENT_MIRROR = True   # 학습 데이터에 좌우 반전본 추가
+
+# BlazePose 좌우 짝
+POSE_FLIP_PAIRS = [(1, 4), (2, 5), (3, 6), (7, 8), (9, 10)] + [(i, i + 1) for i in range(11, 33, 2)]
+
+
+def mirror(motion, hands=None):
+    """좌우 반전: 거울에 비친 모습. motion (T,33,3), hands (T,2,21,3) 또는 None"""
+    m = motion.copy()
+    m[:, :, 0] *= -1                       # ① x 부호 반전 (몸 왼쪽 ↔ 오른쪽)
+    for a, b in POSE_FLIP_PAIRS:           # ② 왼쪽·오른쪽 관절 번호 교환 (15 왼손목 ↔ 16 오른손목 등)
+        m[:, [a, b]] = m[:, [b, a]]
+    if hands is None:
+        return m, None
+    h = hands.copy()
+    h[..., 0] *= -1                        # ① 손 모양도 x 반전 (왼손 모양 → 오른손 모양)
+    h = h[:, [1, 0]]                       # ② [왼손, 오른손] 자리 교환
+    return m, h
+
+def create_sequences(motion, hands=None):
     """
-    motion: (T, 33, 3)
-    return: (N, SEQ_LENGTH, 99)
+    motion: (T, 33, 3), hands: (T, 2, 21, 3) 또는 None
+    return: (N, SEQ_LENGTH, 46) 또는 (N, SEQ_LENGTH, 46 + 22)
     """
     if motion.ndim != 3 or motion.shape[1:] != (33, 3):
         raise ValueError(f"Invalid motion shape: {motion.shape}")
@@ -54,37 +95,21 @@ def create_sequences(motion):
     if not np.isfinite(motion).all():
         raise ValueError("Motion contains NaN or Inf")
 
+    feat = motion[:, UPPER_BODY, :2].reshape(len(motion), -1)   # (T, 46) 깊이 z는 추정 오차가 커서 제외
+    if hands is not None:
+        if len(hands) != len(motion):
+            raise ValueError(f"Frame mismatch: motion {len(motion)}, hands {len(hands)}")
+        feat = np.concatenate([feat, hand_features(hands)], axis=1)    # (T, 46 + 22 = 68)
+
     sequences = []
 
-    for start in range(0, len(motion) - SEQ_LENGTH + 1, STRIDE):
-        clip = motion[start:start + SEQ_LENGTH]
-        sequences.append(clip.reshape(SEQ_LENGTH, 99))
+    for start in range(0, len(feat) - SEQ_LENGTH + 1, STRIDE):
+        sequences.append(feat[start:start + SEQ_LENGTH])
 
     return sequences
 
 
-def split_video_paths(paths, rng):
-    """
-    Split by video, not by individual sequence.
-    """
-    paths = list(paths)
-    rng.shuffle(paths)
-
-    if len(paths) < 2:
-        raise ValueError(
-            "Each class needs at least two videos "
-            "for train/validation splitting."
-        )
-
-    n_val = max(1, round(len(paths) * VAL_RATIO))
-    n_val = min(n_val, len(paths) - 1)
-
-    return paths[n_val:], paths[:n_val]
-
-
 def build_dataset():
-    rng = np.random.default_rng(SEED)
-
     class_dirs = sorted(
         p for p in INPUT_DIR.iterdir() if p.is_dir()
     )
@@ -102,11 +127,11 @@ def build_dataset():
 
     for class_dir in class_dirs:
         label = labels[class_dir.name]
-        # paths = sorted(class_dir.glob("*.npy"))
         paths = sorted(list(class_dir.glob("*.npz")) +
     list(class_dir.glob("*.npy")))
 
-        train_paths, val_paths = split_video_paths(paths, rng)
+        val_paths = [p for p in paths if p.stem in VAL_VIDEOS]
+        train_paths = [p for p in paths if p.stem not in VAL_VIDEOS]
 
         print(f"\nClass: {class_dir.name}")
         print(f"  Train videos: {len(train_paths)}")
@@ -117,16 +142,12 @@ def build_dataset():
             ("val", val_paths),
         ]:
             for path in selected_paths:
+                # 특징: 상체 포즈 xy 46 + 손 특징 22 = 68 (create_sequences 참고)
                 motion = load_raw_keypoints(path)
-                
-                # TODO (Optional):
-                # 1. Design custom input features from motion data
-                #    (e.g., joint angles, distances, or velocities).
-                #
-                # 2. Generate labels directly from motion data
-                #    instead of using folder names.
-                
-                sequences = create_sequences(motion)
+                hands = None
+                if USE_HANDS:
+                    hands = np.load(HAND_DIR / class_dir.name / f"{path.stem}.npy")
+                sequences = create_sequences(motion, hands)
 
                 if not sequences:
                     print(f"  Skipped (too short): {path.name}")
@@ -135,6 +156,11 @@ def build_dataset():
                 if split == "train":
                     X_train.extend(sequences)
                     y_train.extend([label] * len(sequences))
+                    if AUGMENT_MIRROR:
+                        m_motion, m_hands = mirror(motion, hands)
+                        m_seq = create_sequences(m_motion, m_hands)
+                        X_train.extend(m_seq)
+                        y_train.extend([label] * len(m_seq))
                 else:
                     X_val.extend(sequences)
                     y_val.extend([label] * len(sequences))

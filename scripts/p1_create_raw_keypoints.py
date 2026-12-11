@@ -1,46 +1,61 @@
-# scripts/download_and_extract.py
+# scripts/p1_create_raw_keypoints.py
 
 import os
-import sys
 import cv2
 import numpy as np
 import pandas as pd
-from pytubefix import YouTube
 import mediapipe as mp
 from tqdm import tqdm
+import glob
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RAW_VIDEO_DIR = os.path.join(ROOT, "data", "raw_videos")
 RAW_KEYPOINT_DIR = os.path.join(ROOT, "data", "raw_keypoints")
-RAW_TEST_DIR = os.path.join(ROOT, "data", "test_keypoints")
 
 os.makedirs(RAW_VIDEO_DIR, exist_ok=True)
 os.makedirs(RAW_KEYPOINT_DIR, exist_ok=True)
 
 mp_pose = mp.solutions.pose
-pose_model = mp_pose.Pose(
-    static_image_mode=False,
-    model_complexity=2,
-    smooth_landmarks=True,
-    enable_segmentation=False,
-    min_detection_confidence=0.5,
-    min_tracking_confidence=0.5
-)
 
-def download_youtube(url):
-    yt = YouTube(url)
-    name = yt.title.replace(" ", "_").replace("/", "_")
-    filepath = f"{RAW_VIDEO_DIR}/{name}.mp4"
-    yt.streams.filter(file_extension='mp4').first().download(
-        output_path=RAW_VIDEO_DIR,
-        filename=f"{name}.mp4"
-    )
-    print(f"🎬 Downloaded → {filepath}")
-    return filepath, name
+mp_hands = mp.solutions.hands
 
+def match_hands(hand_res, pose_img):
+    """
+    손 인식 결과를 포즈 손목(15번=왼쪽, 16번=오른쪽) 중 가까운 쪽에 배정한다.
+    반환: (2, 21, 3) — [0]=왼손, [1]=오른손. 잡히지 않은 손은 NaN.
+    """
+    out = np.full((2, 21, 3), np.nan)
+    if not hand_res.multi_hand_landmarks:
+        return out
+    wrists = np.array([pose_img[15][:2], pose_img[16][:2]])          # 화면 속 포즈 왼/오른 손목 (x, y)
+    for img_lm, world_lm in zip(hand_res.multi_hand_landmarks,
+                                hand_res.multi_hand_world_landmarks):
+        w = np.array([img_lm.landmark[0].x, img_lm.landmark[0].y])  # 이 손의 손목이 화면 어디 있나
+        side = int(np.argmin(np.linalg.norm(wrists - w, axis=1)))   # 더 가까운 쪽: 0=왼, 1=오른
+        if np.isnan(out[side, 0, 0]):                                # 두 손이 같은 쪽으로 몰리면 먼저 것만
+            out[side] = [[lm.x, lm.y, lm.z] for lm in world_lm.landmark]
+    return out
 
 def extract_3d_keypoints(video_path, dir_path =RAW_KEYPOINT_DIR, name ="Data"):
+    pose_model = mp_pose.Pose(
+        static_image_mode=False,
+        model_complexity=2,
+        smooth_landmarks=True,
+        enable_segmentation=False,
+        min_detection_confidence=0.5,
+        min_tracking_confidence=0.5
+    )
+
+    hands_model = mp_hands.Hands(
+        static_image_mode=False,
+        max_num_hands=2,
+        model_complexity=1,
+        min_detection_confidence=0.5,
+        min_tracking_confidence=0.5
+    )
+
     cap = cv2.VideoCapture(video_path)
+    cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)     # 휴대폰 영상의 회전 정보 적용
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     pose_rows = []
 
@@ -48,6 +63,7 @@ def extract_3d_keypoints(video_path, dir_path =RAW_KEYPOINT_DIR, name ="Data"):
     height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT)
     fps = cap.get(cv2.CAP_PROP_FPS)
     img_seq = []      #프레임마다 x, y, z, visibility
+    hand_seq = []
     img_frames = []   
 
     pbar = tqdm(total=total_frames, desc="Extracting BlazePose 3D",
@@ -82,11 +98,15 @@ def extract_3d_keypoints(video_path, dir_path =RAW_KEYPOINT_DIR, name ="Data"):
                 img_seq.append([[np.nan] * 4] * 33)
             img_frames.append(frame_idx)
 
+            hand_res = hands_model.process(rgb)
+            hand_seq.append(match_hands(hand_res, img_seq[-1]))
+
         frame_idx += 1
         pbar.update(1)
     cap.release()
     pbar.close()
-
+    pose_model.close()  
+    hands_model.close()
     df = pd.DataFrame(pose_rows)
 
     # extract local positions from pelvis
@@ -97,6 +117,7 @@ def extract_3d_keypoints(video_path, dir_path =RAW_KEYPOINT_DIR, name ="Data"):
          data=df.to_numpy(),
          img=np.array(img_seq, dtype=np.float64),
          img_frame=np.array(img_frames, dtype=np.int64),
+         hands=np.array(hand_seq, dtype=np.float64), 
          meta=np.array([width, height, fps], dtype=np.float64))
     print(f"📌 Saved 3D keypoints → {out_path}")
 
@@ -107,33 +128,18 @@ def extract_local_video(filename):
     extract_3d_keypoints(video_path, RAW_KEYPOINT_DIR, filename)
 
 def main():
-    # url_list=["https://youtube.com/shorts/fNvA0dU5fZM?si=FFBbj_IprAQ4S_fs",
-    # "https://youtube.com/shorts/rCECyHdKGnA?si=CQ_qbTmh2p0k3oJ3",
-    # "https://youtube.com/shorts/GX6Tl9KtQgE?si=hNApdx7ZNOY_U0su",
-    # 'https://youtube.com/shorts/Xuzazm0VAik?si=2ugZmNk6XtKHCkxe',
-    # "https://youtube.com/shorts/Z5IKezdRTKU?si=n7hRZHvkP2Z809hy",
-    # "https://youtube.com/shorts/-XgnHvuScP8?si=yxnOz7JfpsjHnv7q"]
-    # url_list = ["https://youtube.com/shorts/vl8sBA0oIYU?si=4qZn3gt-5u2hs2YY",
-    #             "https://youtube.com/shorts/xXNFSn_GU7Y?si=xh9T-XFXJxbsSA5I",
-    #             "https://youtube.com/shorts/cakv_6_PTBA?si=gqxtP8QKsfpJGsoY",
-    #             "https://youtube.com/shorts/N62KmR7zN0A?si=vstkCnOmTsC60D1x",
-    #             "https://youtube.com/shorts/3tvVRaFbKKE?si=afZR4ymGQJWGhvRQ"
-    #             ]
-    #url_list=["https://youtube.com/shorts/4cXq-NPj4Gc?si=RQGn3DKUdBlmh-2Y"]
-    # url_list = ["https://youtube.com/shorts/IfmYv4iqyoM?si=ncY_PErZxg76wUA0",
-    #             "https://youtube.com/shorts/DKJVYMct0jQ?si=dusFcJgTEkup4wKF",]
-    #url_list = ["https://youtube.com/shorts/KmJIv0lMfNo?si=vTO7DUVFrXXiK-0t",]
-    url_list = ["https://youtube.com/shorts/L0u-b6s2i2s?si=xSehOv3x-cW8jN5n",]
+    CLASSES = ["hello", "thanks", "okay", "no", "idle"]
+
     local_videos = []
-    if local_videos:
-        for filename in local_videos:
-            extract_local_video(filename)
-        return
-    
-    for url in url_list:
-        video_path, name = download_youtube(url)
-        extract_3d_keypoints(video_path, RAW_KEYPOINT_DIR, name)
-        # Optional : Diverse Types of Data
+    for c in CLASSES:
+        for f in sorted(glob.glob(os.path.join(RAW_VIDEO_DIR, c, "*.mp4"))):
+            name = os.path.splitext(os.path.basename(f))[0]
+            local_videos.append(f"{c}/{name}")
+    print(f"클립 {len(local_videos)}개 추출")
+
+    for filename in local_videos:
+        extract_local_video(filename)
+
 
 if __name__ == "__main__":
     main()
