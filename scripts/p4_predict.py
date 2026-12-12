@@ -21,7 +21,7 @@ ActionMLP = import_module("p3_train_mlp").ActionMLP
 
 MODEL_DIR = ROOT / "checkpoints"   # p3가 seed마다 저장한 best_mlp_seed*.pth를 모두 사용 (앙상블)
 LABEL_PATH = ROOT / "data" / "dataset" / "labels.json"
-VIDEO_PATH = ROOT / "data" / "raw_videos" / "test" / "test.mp4"
+VIDEO_DIR = ROOT / "data" / "raw_videos" / "test"
 KEYPOINT_DIR = ROOT / "data" / "test_keypoints"
 OUTPUT_DIR = ROOT / "results" / "demo"
 
@@ -32,8 +32,13 @@ FONT_PATH = "C:/Windows/Fonts/malgunbd.ttf"   # 맑은 고딕 굵게 (Windows �
 # 테스트 영상의 실제 동작 구간 (시작초, 끝초, 라벨) — 데모 화면에 정답을 함께 보여주는 용도, 학습에는 안 씀
 # 표에 없는 시간(입장·퇴장, 동작 사이 전환)은 정답을 "-"로 표시
 TRUTH = {
-    "test": [(2.4, 4.2, "idle"), (4.3, 7.1, "hello"), (8.6, 10.3, "thanks"), (10.4, 11.9, "idle"),
+    "test1": [(2.4, 4.2, "idle"), (4.3, 7.1, "hello"), (8.6, 10.3, "thanks"), (10.4, 11.9, "idle"),
              (12.2, 13.4, "okay"), (15.2, 17.6, "no"), (17.8, 19.0, "idle")],
+    "test2": [(2.0, 2.6, "idle"), (2.7, 4.7, "hello"), (6.0, 7.4, "thanks"), (7.7, 9.4, "idle"),
+              (9.8, 11.3, "okay"), (11.8, 12.6, "idle"), (13.0, 15.4, "no"), (15.8, 16.8, "idle")],
+    "test3": [(1.8, 3.1, "idle"), (3.3, 5.6, "hello"), (5.9, 6.7, "idle"), (6.9, 8.3, "thanks"),
+              (8.6, 9.8, "idle"), (10.0, 11.3, "okay"), (11.6, 12.8, "idle"), (13.1, 15.3, "no"),
+              (15.6, 17.0, "idle")],
 }
 BANNER_H = 230   # 위쪽 검은 띠 높이 (두 줄: 예측 / 정답)
 
@@ -142,20 +147,16 @@ def make_demo(video_path, vote, prob, id_to_label, out_path):
     writer.release()
     print(f"Demo saved: {out_path}")
 
-
-def main():
-    with open(LABEL_PATH, "r", encoding="utf-8") as f:
-        labels = json.load(f)
-    id_to_label = {v: k for k, v in labels.items()}
-
-    npz = extract(VIDEO_PATH)
+def run_one(video_path, labels, id_to_label):
+    """영상(또는 키포인트) 하나: 추출 → 전처리 → 예측 → 출력 → 데모 영상"""
+    npz = extract(video_path)
     motion, hands = preprocess(npz)
     X = torch.tensor(np.asarray(p2.create_sequences(motion, hands), dtype=np.float32))   # (창 수, 30, 68)
 
     models = load_models(X.shape[1] * X.shape[2], len(labels))     # 30 × 68
     prob, vote = predict(models, X)
 
-    print(f"\nInput: {VIDEO_PATH.name}, {len(motion)} frames @ 30fps, {len(X)} windows, ensemble of {len(models)} models")
+    print(f"\nInput: {video_path.name}, {len(motion)} frames @ 30fps, {len(X)} windows, ensemble of {len(models)} models")
     print("\nWindow predictions (after 3-window vote):")
     for i in range(len(vote)):
         s = i * p2.STRIDE / 30
@@ -170,11 +171,24 @@ def main():
             start = i
 
     # 데모 영상은 원본 영상 위에 글자를 쓰는 것이라 영상이 있을 때만 만듦
-    if VIDEO_PATH.exists():
+    if video_path.exists():
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-        make_demo(VIDEO_PATH, vote, prob, id_to_label, OUTPUT_DIR / f"{VIDEO_PATH.stem}_demo.mp4")
+        make_demo(video_path, vote, prob, id_to_label, OUTPUT_DIR / f"{video_path.stem}_demo.mp4")
     else:
-        print("\n영상이 없어 데모 영상은 만들지 않음 (data/raw_videos/test/test.mp4를 넣으면 생성)")
+        print(f"\n영상이 없어 데모 영상은 만들지 않음 ({video_path.name}을 data/raw_videos/test/에 넣으면 생성)")
+
+def main():
+    with open(LABEL_PATH, "r", encoding="utf-8") as f:
+        labels = json.load(f)
+    id_to_label = {v: k for k, v in labels.items()}
+
+    videos = sorted(VIDEO_DIR.glob("*.mp4"))
+    if not videos:   # 영상이 없으면(제출 저장소) 저장된 키포인트마다 같은 이름의 "가상 영상 경로"를 만듦
+        videos = [VIDEO_DIR / f"{npz.stem}.mp4" for npz in sorted(KEYPOINT_DIR.glob("*.npz"))]
+
+    for video_path in videos:
+        print(f"\n========== {video_path.stem} ==========")
+        run_one(video_path, labels, id_to_label)
 
 
 if __name__ == "__main__":
