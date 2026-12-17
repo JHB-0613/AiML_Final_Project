@@ -16,7 +16,7 @@ BATCH_SIZE = 16
 EPOCHS = 30
 LEARNING_RATE = 0.001
 # 앙상블: 같은 데이터로 seed만 바꿔 모델 5개를 학습 → p4에서 확률을 평균
-# (seed 하나만 쓰면 테스트 결과가 seed 운에 따라 흔들렸음, results/exp13_more_thanks 참고)
+# (seed 하나만 쓰면 테스트 결과가 seed 운에 따라 흔들렸음, 보고서 2-6 참고)
 SEEDS = [42, 0, 1, 2, 3]
 
 # TODO (Optional):
